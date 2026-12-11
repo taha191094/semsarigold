@@ -37,6 +37,14 @@
     node.textContent = config.businessName || "سمساری طلایی";
   });
 
+  const setText = (id, value, fallback) => {
+    const node = document.getElementById(id);
+    if (node) node.textContent = value || fallback;
+  };
+  setText("contact-phone-text", config.phone, "شماره تماس پس از تکمیل تنظیمات نمایش داده می‌شود.");
+  setText("contact-whatsapp-text", config.whatsapp, "شماره واتساپ پس از تکمیل تنظیمات فعال می‌شود.");
+  setText("contact-area-text", [config.city, config.serviceArea].filter(Boolean).join("، "), "شهر و محدوده فعالیت مجموعه باید ثبت شود.");
+
   const yearNode = document.getElementById("current-year");
   if (yearNode) {
     yearNode.textContent = new Intl.DateTimeFormat("fa-IR", { year: "numeric" }).format(new Date());
@@ -84,8 +92,12 @@
         "لطفاً برای بررسی اولیه راهنمایی بفرمایید. در صورت نیاز عکس‌ها را در همین گفتگو ارسال می‌کنم."
       ];
       const url = "https://wa.me/" + whatsapp + "?text=" + encodeURIComponent(fields.join("\n"));
-      const opened = window.open(url, "_blank", "noopener,noreferrer");
-      if (!opened) window.location.href = url;
+      const opened = window.open(url, "_blank");
+      if (opened) {
+        opened.opener = null;
+      } else {
+        window.location.href = url;
+      }
 
       status.textContent = "پیام درخواست آماده شد. بعد از باز شدن واتساپ، پیام را ارسال کنید و عکس‌های وسیله را هم پیوست کنید.";
       status.classList.add("is-success");
