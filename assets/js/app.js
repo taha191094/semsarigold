@@ -70,4 +70,45 @@
     revealItems.forEach((item) => item.classList.add("is-visible"));
   }
 
+
+  // Motion layer: reading progress and a restrained pointer light on desktop.
+  const progress = document.createElement("div");
+  progress.className = "sg-scroll-progress";
+  progress.setAttribute("aria-hidden", "true");
+  progress.innerHTML = "<span></span>";
+  document.body.appendChild(progress);
+  const progressBar = progress.firstElementChild;
+  let progressTick = false;
+  const updateProgress = () => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    progressBar.style.width = (max > 0 ? Math.max(0, Math.min(1, window.scrollY / max)) * 100 : 0) + "%";
+    progressTick = false;
+  };
+  window.addEventListener("scroll", () => {
+    if (!progressTick) { window.requestAnimationFrame(updateProgress); progressTick = true; }
+  }, { passive: true });
+  updateProgress();
+  if (window.matchMedia("(pointer:fine)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const glow = document.createElement("div");
+    glow.className = "sg-cursor-glow";
+    glow.setAttribute("aria-hidden", "true");
+    document.body.appendChild(glow);
+    document.body.classList.add("sg-has-pointer");
+    let frame = 0;
+    window.addEventListener("pointermove", (event) => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        glow.style.left = event.clientX + "px";
+        glow.style.top = event.clientY + "px";
+        frame = 0;
+      });
+    }, { passive: true });
+  }
+  document.querySelectorAll(".ed-button, .ed-header__call, .ed-mobile-call a").forEach((button) => {
+    button.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "mouse") return;
+      button.animate([{transform:"scale(1)"},{transform:"scale(.975)"},{transform:"scale(1)"}],{duration:260,easing:"ease-out"});
+    }, { passive: true });
+  });
+
 })();
