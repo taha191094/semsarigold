@@ -1,8 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-labelledby="title">
 <title id="title">نشان سمساری طلایی</title>
-<rect x="3" y="3" width="90" height="90" rx="27" fill="#1b2b22"/>
-<path d="M22 48 48 25l26 23v25H22z" fill="none" stroke="#d8aa59" stroke-width="4" stroke-linejoin="round"/>
-<path d="M35 73V53h26v20M42 53v20" fill="none" stroke="#eeddb9" stroke-width="3" stroke-linecap="round"/>
-<path d="M48 13v11M43 18.5h10" stroke="#d8aa59" stroke-width="2.5" stroke-linecap="round"/>
-<circle cx="48" cy="43" r="4" fill="#d8aa59"/>
+<defs>
+  <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5e1ad"/><stop offset=".52" stop-color="#d8b56f"/><stop offset="1" stop-color="#98713b"/></linearGradient>
+  <linearGradient id="deep" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#20382a"/><stop offset="1" stop-color="#0b1710"/></linearGradient>
+</defs>
+<rect x="3" y="3" width="90" height="90" rx="27" fill="url(#deep)" stroke="#d8b56f" stroke-opacity=".48" stroke-width="1.5"/>
+<path d="M48 14 76 29v38L48 82 20 67V29z" fill="none" stroke="url(#gold)" stroke-width="1.6" opacity=".8"/>
+<path d="M28 51 48 33l20 18v18H28z" fill="none" stroke="url(#gold)" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M40 69V54h16v15" fill="none" stroke="#f2e4c4" stroke-width="2.8" stroke-linecap="round"/>
+<path d="M48 20v8m-4-4h8" stroke="url(#gold)" stroke-width="2.2" stroke-linecap="round"/>
+<circle cx="48" cy="48" r="3.4" fill="#e8ca88"/>
 </svg>
