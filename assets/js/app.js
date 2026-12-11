@@ -45,6 +45,14 @@
   setText("contact-whatsapp-text", config.whatsapp, "شماره واتساپ پس از تکمیل تنظیمات فعال می‌شود.");
   setText("contact-area-text", [config.city, config.serviceArea].filter(Boolean).join("، "), "شهر و محدوده فعالیت مجموعه باید ثبت شود.");
 
+  const setText = (id, value, fallback) => {
+    const node = document.getElementById(id);
+    if (node) node.textContent = value || fallback;
+  };
+  setText("contact-phone-text", config.phone, "شماره تماس پس از تکمیل تنظیمات نمایش داده می‌شود.");
+  setText("contact-whatsapp-text", config.whatsapp, "شماره واتساپ پس از تکمیل تنظیمات فعال می‌شود.");
+  setText("contact-area-text", [config.city, config.serviceArea].filter(Boolean).join("، "), "شهر و محدوده فعالیت مجموعه باید ثبت شود.");
+
   const yearNode = document.getElementById("current-year");
   if (yearNode) {
     yearNode.textContent = new Intl.DateTimeFormat("fa-IR", { year: "numeric" }).format(new Date());
