@@ -2,7 +2,7 @@ name: Build NOIR 8 BALL
 
 on:
   push:
-    branches: [main]
+    branches: [main, noir-gameplay-overhaul]
   workflow_dispatch:
 
 permissions:
@@ -149,6 +149,15 @@ jobs:
               print("NOIR_VISUAL_SMOKE: PASS — pool table rendered (%d sampled green pixels)" % green_pixels)
               quit(0)
           GDSCRIPT
+
+          # Apply the versioned gameplay overhaul after reconstructing the known-good Godot baseline.
+          cat .github/patch_parts/part-*.b64 | tr -d '\\r\\n[:space:]' > "$RUNNER_TEMP/noir-overhaul.patch.b64"
+          test "$(wc -c < "$RUNNER_TEMP/noir-overhaul.patch.b64")" -eq 29556
+          base64 --decode "$RUNNER_TEMP/noir-overhaul.patch.b64" > "$RUNNER_TEMP/noir-overhaul.patch.gz"
+          gzip -t "$RUNNER_TEMP/noir-overhaul.patch.gz"
+          gzip -dc "$RUNNER_TEMP/noir-overhaul.patch.gz" | patch --batch --forward -p1 -d "$GAME_DIR"
+          test -f "$GAME_DIR/scripts/aim_controller.gd"
+          grep -q "NOIR_INPUT_SMOKE" "$GAME_DIR/tests/visual_smoke.gd"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
