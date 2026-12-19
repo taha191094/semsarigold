@@ -12,6 +12,7 @@ env:
   GODOT_VERSION: 4.8
   GODOT_RELEASE: 4.8-stable
   GAME_DIR: game
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
 jobs:
   validate-and-export:
@@ -42,15 +43,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android build tools
+      - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          sdk_path="$ANDROID_SDK_ROOT"
+          sdkmanager_path="$(find "$sdk_path/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$sdkmanager_path"
+          yes | "$sdkmanager_path" --sdk_root="$sdk_path" --licenses >/dev/null || true
+          "$sdkmanager_path" --sdk_root="$sdk_path" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Download Godot 4.8 and export templates
         shell: bash
@@ -69,11 +70,9 @@ jobs:
             cp -a "$RUNNER_TEMP/templates/." "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
           fi
           mkdir -p "$HOME/.config/godot"
-          sdk_path="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-          test -n "$sdk_path"
           cat > "$HOME/.config/godot/editor_settings-4.tres" <<SETTINGS
           [resource]
-          export/android/android_sdk_path = "$sdk_path"
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
           export/android/java_sdk_path = "$JAVA_HOME"
           SETTINGS
           godot --version
