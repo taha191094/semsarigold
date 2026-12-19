@@ -70,11 +70,11 @@ jobs:
           new_camera = (
               "# Wider, elevated framing keeps the whole table visible on mobile and desktop.\n"
               "\tgame_camera.position = Vector3(0.0, 3.80, 3.50)\n"
-              "\tgame_camera.look_at(Vector3(0.0, TABLE_SURFACE_Y, 0.0), Vector3.UP)\n"
               "\tgame_camera.fov = 42.0\n"
               "\tgame_camera.near = 0.03\n"
               "\tgame_camera.far = 60.0\n"
               "\tadd_child(game_camera)\n"
+              "\tgame_camera.look_at(Vector3(0.0, TABLE_SURFACE_Y, 0.0), Vector3.UP)\n"
               "\tgame_camera.make_current()"
           )
           if old_camera in main_text:
