@@ -2,7 +2,7 @@ name: Build NOIR 8 BALL
 
 on:
   push:
-    branches: [main, noir-gameplay-overhaul]
+    branches: [main, noir-gameplay-overhaul, noir-8ball-premium-rebuild]
   workflow_dispatch:
 
 permissions:
