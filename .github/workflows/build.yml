@@ -1,0 +1,117 @@
+name: Build NOIR 8 BALL
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.8
+  GODOT_RELEASE: 4.8-stable
+  GAME_DIR: game
+
+jobs:
+  validate-and-export:
+    name: Validate, Android APK and Windows build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Reconstruct the complete source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GAME_DIR"
+          cat source_parts/part-*.b64 | tr -d '\r\n[:space:]' > "$RUNNER_TEMP/noir-source.b64"
+          encoded_size="$(wc -c < "$RUNNER_TEMP/noir-source.b64")"
+          test "$encoded_size" -eq 33648
+          base64 --decode "$RUNNER_TEMP/noir-source.b64" > "$RUNNER_TEMP/NOIR_8_BALL_SOURCE.zip"
+          unzip -tq "$RUNNER_TEMP/NOIR_8_BALL_SOURCE.zip"
+          unzip -q "$RUNNER_TEMP/NOIR_8_BALL_SOURCE.zip" -d "$GAME_DIR"
+          test -f "$GAME_DIR/project.godot"
+          cp "$RUNNER_TEMP/NOIR_8_BALL_SOURCE.zip" "$GAME_DIR/NOIR_8_BALL_SOURCE.zip"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Download Godot 4.8 and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/godot" "$RUNNER_TEMP/templates"
+          curl --fail --location --retry 3 "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          sudo install -m 0755 "$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          curl --fail --location --retry 3 "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/templates"
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          if [ -d "$RUNNER_TEMP/templates/templates" ]; then
+            cp -a "$RUNNER_TEMP/templates/templates/." "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+          else
+            cp -a "$RUNNER_TEMP/templates/." "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+          fi
+          mkdir -p "$HOME/.config/godot"
+          sdk_path="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_path"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<SETTINGS
+          [resource]
+          export/android/android_sdk_path = "$sdk_path"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          SETTINGS
+          godot --version
+
+      - name: Import project and parse scripts
+        run: godot --headless --editor --path "$GAME_DIR" --quit
+        env:
+          GODOT_SILENCE_ROOT_WARNING: '1'
+
+      - name: Run deterministic gameplay smoke tests
+        run: godot --headless --path "$GAME_DIR" --script res://tests/test_game.gd
+        env:
+          GODOT_SILENCE_ROOT_WARNING: '1'
+
+      - name: Export Android debug APK
+        run: |
+          mkdir -p "$GAME_DIR/build"
+          godot --headless --path "$GAME_DIR" --export-debug "Android" "$GAME_DIR/build/NOIR_8_BALL-debug.apk"
+          test -s "$GAME_DIR/build/NOIR_8_BALL-debug.apk"
+        env:
+          GODOT_SILENCE_ROOT_WARNING: '1'
+
+      - name: Export Windows x86_64 build
+        run: |
+          mkdir -p "$GAME_DIR/build/windows"
+          godot --headless --path "$GAME_DIR" --export-release "Windows Desktop" "$GAME_DIR/build/windows/NOIR_8_BALL.exe"
+          test -s "$GAME_DIR/build/windows/NOIR_8_BALL.exe"
+          cd "$GAME_DIR/build" && zip -qr NOIR_8_BALL-Windows-x86_64.zip windows
+        env:
+          GODOT_SILENCE_ROOT_WARNING: '1'
+
+      - name: Upload Android, Windows and source artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOIR-8-BALL-builds
+          path: |
+            game/build/NOIR_8_BALL-debug.apk
+            game/build/NOIR_8_BALL-Windows-x86_64.zip
+            game/NOIR_8_BALL_SOURCE.zip
+          if-no-files-found: error
+          retention-days: 90

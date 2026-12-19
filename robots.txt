@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://taha191094.github.io/semsarigold/sitemap.xml

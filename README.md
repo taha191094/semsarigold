@@ -1,45 +1,26 @@
-# سمساری طلایی
+# NOIR 8 BALL
 
-وب‌سایت فارسی و راست‌چین برای معرفی کالاهای دست دوم و جذب تماس مستقیم فروشندگان. پروژه با HTML، CSS و JavaScript ساده ساخته شده و به نصب وابستگی یا build نیاز ندارد.
+The former Semsarigold website source has been replaced, as requested, with the NOIR 8 BALL game project. The full editable Godot source is stored as ordered Base64 fragments under `source_parts/` so GitHub can reconstruct the archive during CI.
 
-## صفحات
-- `index.html`: صفحه اصلی با مسیر تماس مستقیم و معرفی دسته‌های کالایی
-- `services.html`: کالاهای قابل بررسی
-- `about.html`: مراحل بررسی و انجام معامله
-- `contact.html`: تماس مستقیم
-- `privacy.html`: حریم خصوصی
-- `guide-sell.html`: راهنمای فروش لوازم دست دوم
-- `404.html`: صفحه خطای سفارشی
+## Get the source
 
-## تنظیم شماره تماس پیش از انتشار
-فایل `assets/js/config.js` را باز کنید و مقدار `phone` را با شماره واقعی کسب‌وکار جایگزین کنید:
+A successful GitHub Actions run publishes a `NOIR-8-BALL-builds` artifact containing:
+- `NOIR_8_BALL-debug.apk` — Android ARM64 debug APK for sideload/testing.
+- `NOIR_8_BALL-Windows-x86_64.zip` — Windows executable and data files.
+- `NOIR_8_BALL_SOURCE.zip` — complete editable Godot project.
 
-```js
-window.SEMSARIGOLD_CONFIG = {
-  businessName: "سمساری طلایی",
-  phone: "0912XXXXXXX",
-  city: "",
-  serviceArea: "",
-  siteUrl: ""
-};
-```
+Open the **Actions** tab and select the latest successful **Build NOIR 8 BALL** run to download the artifact.
 
-شماره نمونه بالا فقط قالب نمایشی است و باید با شماره واقعی جایگزین شود. وقتی شماره ثبت شود، تمام دکمه‌های تماس در صفحات به پیوند `tel:` تبدیل می‌شوند. تا پیش از ثبت شماره، دکمه‌ها وضعیت «شماره تماس در انتظار ثبت» را نشان می‌دهند؛ شماره هیچ رقیبی در تنظیمات سایت استفاده نشده است.
+## Engine and features
 
-## طراحی و تجربه کاربری
-- طراحی تیره و پریمیوم با جلوه Liquid Glass و پنل‌های نیمه‌شفاف
-- دکمه تماس برجسته در بخش اول صفحه و نوار تماس ثابت در موبایل
-- بدون فرم، بارگذاری عکس، ثبت درخواست یا مسیر واتساپ
-- طراحی واکنش‌گرا برای موبایل، تبلت و دسکتاپ
-- رعایت `prefers-reduced-motion` و لینک پرش به محتوای اصلی
+- Godot 4.8-stable, GDScript, GL Compatibility renderer.
+- Procedurally generated 3D table, balls, cue, materials, lighting and sound effects.
+- Local two-player and player-versus-AI with four decision profiles.
+- Fixed-step table simulation and a documented casual 8-ball ruleset.
+- Online multiplayer is not implemented and is not advertised as functional.
 
-## وضعیت سئو و دامنه
-صفحات با `noindex,nofollow` علامت‌گذاری شده‌اند تا نسخه GitHub Pages به‌عنوان دامنه اصلی در موتورهای جست‌وجو ثبت نشود. پس از اتصال دامنه اصلی، باید:
-1. مقدار robots به `index,follow` تغییر کند.
-2. دامنه واقعی در canonical و Open Graph ثبت شود.
-3. فایل `sitemap.xml` با آدرس‌های نهایی ساخته شود.
-4. شماره تماس، شهر و محدوده واقعی خدمات تأیید و ثبت شود.
-5. تصاویر نمونه با تصاویر اختصاصی و مجاز مجموعه جایگزین شوند.
+## Build and QA
 
-## انتشار
-این پروژه استاتیک است و با GitHub Pages از شاخه `main` قابل انتشار است. با هر commit جدید، GitHub Actions نسخه سایت را دوباره build و deploy می‌کند.
+The workflow reconstructs the source ZIP, imports/parses the project, runs the headless gameplay smoke suite, then exports Android and Windows builds. Read the included project README and QA_REPORT for controls, architecture, build steps and unverified manual acceptance checks.
+
+The Android output is a debug/sideload APK, not a Play Store-signed release. Install it on a real Android device and complete the manual checklist before calling the game hardware-certified.
