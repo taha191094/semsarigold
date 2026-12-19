@@ -1,27 +1,27 @@
-# NOIR 8 BALL
+# NOIR 8 BALL — Gameplay Overhaul
 
-This repository contains the NOIR 8 BALL Godot project and a GitHub Actions pipeline for Android and Windows builds.
+This repository contains the editable Godot 4.8 project and automated Android/Windows build pipeline.
 
-## Verified build workflow
+## Current work branch
 
-Open the [latest GitHub Actions run](https://github.com/taha191094/semsarigold/actions). A successful `Build NOIR 8 BALL` run publishes the `NOIR-8-BALL-builds` artifact with:
-- Android ARM64 debug APK for sideload/testing.
-- Windows x86_64 executable package.
-- Complete editable Godot source ZIP.
-- A screenshot from the automated 3D render smoke test.
+The gameplay overhaul is being built on `noir-gameplay-overhaul`, leaving the default branch's last known successful build intact. The updated workflow applies the reviewable patch to the clean source snapshot, then validates:
 
-The CI pipeline imports the project, checks GDScript parsing, runs the rule/physics/AI smoke tests, starts the 3D game under a virtual display, verifies that the pool felt is rendered in the actual viewport, and only then exports Android and Windows.
+- Project import and GDScript parse.
+- Rules, rack geometry, collisions, cushion response, spin transfer, scratch and 8-ball edge cases.
+- Cue grabbing from the visible shaft, drag distance to power, visible cue retraction, and release-to-shoot.
+- Actual 3D viewport rendering before exporting artifacts.
+- Android ARM64 debug APK and Windows x86_64 package.
 
-## Engine and game scope
+Open [GitHub Actions](https://github.com/taha191094/semsarigold/actions) and choose the latest successful `Build NOIR 8 BALL` run to download the `NOIR-8-BALL-builds` artifact. It contains the Android APK, Windows archive, screenshot from the render/input smoke test, and complete editable Godot source ZIP.
 
-- Godot 4.8-stable, GDScript, GL Compatibility renderer.
-- Procedurally generated 3D pool table, balls, cue, lighting, materials and sound.
-- Local two-player and player-versus-AI with four decision profiles.
-- Fixed-step table simulation and a documented casual 8-ball ruleset.
-- Online multiplayer is not implemented.
+## Game scope
 
-## Install and release notes
+- Local two-player and player-versus-computer, with four AI difficulty profiles.
+- Procedural 3D table, cushions, numbered balls, segmented cue, lighting and generated effects.
+- Mouse/touch cue drag, keyboard fine aim, power/English/follow-draw controls and pause.
+- Core casual 8-ball rules, fixed-step planar simulation and visual ball rolling.
+- Online matchmaking, jump/masse play, official referee-level tournament variants and calibrated full 3D rigid-body physics are not yet implemented.
 
-The Android output is a debug APK for sideloading and testing, not a Play Store-signed release. Manual testing on real Android and Windows hardware is still required. The automated visual test is a desktop GL Compatibility render check and does not replace device-specific acceptance testing.
+## Release notes
 
-The source snapshot is stored as fragments under `source_parts/` and reconstructed by the CI workflow. The complete, patched editable source is included in each successful build artifact.
+APK output is a debug/sideload build, not a Play Store-signed release. Automated tests do not replace manual testing on target Android phones and Windows PCs. See `QA_REPORT.md` inside the source artifact for the exact checks and outstanding manual acceptance items.
