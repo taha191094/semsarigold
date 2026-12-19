@@ -16,9 +16,9 @@ env:
 
 jobs:
   validate-and-export:
-    name: Validate, Android APK and Windows build
+    name: Validate, render, Android APK and Windows build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -46,7 +46,9 @@ jobs:
               if marker not in text:
                   raise SystemExit("Missing [rendering] section in project.godot")
               text = text.replace(marker, marker + setting + "\n", 1)
-              project.write_text(text)
+          if "window/energy_saving/keep_screen_on=true" not in text:
+              text = text.replace("[display]\n", "[display]\nwindow/energy_saving/keep_screen_on=true\n", 1)
+          project.write_text(text)
 
           tests = Path("game/tests/test_game.gd")
           test_text = tests.read_text()
@@ -56,6 +58,31 @@ jobs:
               raise SystemExit(f"Expected 3 typed-array assignments to fix, found {replacements}")
           tests.write_text(test_text.replace(faulty, "rules.groups.assign([1, 2])"))
 
+          main = Path("game/scripts/main.gd")
+          main_text = main.read_text()
+          old_camera = (
+              "game_camera.position = Vector3(0.0, 2.5, 1.2)\n"
+              "\tgame_camera.look_at(Vector3(0.0, TABLE_SURFACE_Y, 0.0), Vector3.UP)\n"
+              "\tgame_camera.fov = 34.0\n"
+              "\tgame_camera.current = true\n"
+              "\tadd_child(game_camera)"
+          )
+          new_camera = (
+              "# Wider, elevated framing keeps the whole table visible on mobile and desktop.\n"
+              "\tgame_camera.position = Vector3(0.0, 3.80, 3.50)\n"
+              "\tgame_camera.look_at(Vector3(0.0, TABLE_SURFACE_Y, 0.0), Vector3.UP)\n"
+              "\tgame_camera.fov = 42.0\n"
+              "\tgame_camera.near = 0.03\n"
+              "\tgame_camera.far = 60.0\n"
+              "\tadd_child(game_camera)\n"
+              "\tgame_camera.make_current()"
+          )
+          if old_camera in main_text:
+              main_text = main_text.replace(old_camera, new_camera, 1)
+          elif "game_camera.make_current()" not in main_text:
+              raise SystemExit("Could not find the original camera setup to patch safely")
+          main.write_text(main_text)
+
           readme = Path("game/README.md")
           readme_text = readme.read_text()
           readme_text = readme_text.replace(
@@ -64,6 +91,64 @@ jobs:
           )
           readme.write_text(readme_text)
           PY
+
+          cat > "$GAME_DIR/tests/visual_smoke.gd" <<'GDSCRIPT'
+          extends SceneTree
+
+          func _initialize() -> void:
+              call_deferred("_run")
+
+          func _run() -> void:
+              var packed := load("res://scenes/main.tscn") as PackedScene
+              if packed == null:
+                  push_error("NOIR_VISUAL_SMOKE: main scene could not be loaded")
+                  quit(1)
+                  return
+
+              var game := packed.instantiate()
+              root.add_child(game)
+              await process_frame
+              await process_frame
+              game.call("_start_game")
+              for _frame in range(10):
+                  await process_frame
+
+              RenderingServer.force_draw(false)
+              var image: Image = root.get_texture().get_image()
+              if image == null or image.is_empty():
+                  push_error("NOIR_VISUAL_SMOKE: viewport did not produce an image")
+                  quit(1)
+                  return
+
+              var center := Rect2i(
+                  int(image.get_width() * 0.08),
+                  int(image.get_height() * 0.16),
+                  int(image.get_width() * 0.84),
+                  int(image.get_height() * 0.68)
+              )
+              var green_pixels := 0
+              for y in range(center.position.y, center.position.y + center.size.y, 2):
+                  for x in range(center.position.x, center.position.x + center.size.x, 2):
+                      var pixel: Color = image.get_pixel(x, y)
+                      if pixel.g > pixel.r * 1.12 and pixel.g > pixel.b * 1.04 and pixel.g > 0.055:
+                          green_pixels += 1
+
+              var screenshot_path := OS.get_environment("NOIR_SCREENSHOT_PATH")
+              if not screenshot_path.is_empty():
+                  var save_error := image.save_png(screenshot_path)
+                  if save_error != OK:
+                      push_error("NOIR_VISUAL_SMOKE: could not save screenshot")
+                      quit(1)
+                      return
+
+              if green_pixels < 1500:
+                  push_error("NOIR_VISUAL_SMOKE: pool table was not rendered (green pixels: %d)" % green_pixels)
+                  quit(1)
+                  return
+
+              print("NOIR_VISUAL_SMOKE: PASS — pool table rendered (%d sampled green pixels)" % green_pixels)
+              quit(0)
+          GDSCRIPT
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -130,6 +215,22 @@ jobs:
         env:
           GODOT_SILENCE_ROOT_WARNING: '1'
 
+      - name: Verify that the 3D table is actually rendered
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          mkdir -p "$GAME_DIR/build"
+          LIBGL_ALWAYS_SOFTWARE=1 NOIR_SCREENSHOT_PATH="$RUNNER_TEMP/noir-visual-smoke.png" \
+            xvfb-run -a -s "-screen 0 1600x900x24" \
+            godot --path "$GAME_DIR" --script res://tests/visual_smoke.gd 2>&1 | tee "$RUNNER_TEMP/godot-visual.log"
+          grep -q "NOIR_VISUAL_SMOKE: PASS" "$RUNNER_TEMP/godot-visual.log"
+          test -s "$RUNNER_TEMP/noir-visual-smoke.png"
+          cp "$RUNNER_TEMP/noir-visual-smoke.png" "$GAME_DIR/build/visual-smoke.png"
+        env:
+          GODOT_SILENCE_ROOT_WARNING: '1'
+
       - name: Record QA results and package editable source
         shell: bash
         run: |
@@ -148,11 +249,11 @@ jobs:
               f"{__import__('os').environ.get('GITHUB_RUN_ID', 'unknown')}\n"
               "- Godot project import and script parsing: passed.\n"
               "- Rule/physics/AI smoke tests: passed.\n"
+              "- Desktop GL Compatibility render test: passed.\n"
               "- Manual phone/PC playtesting: still required.\n"
           )
           p.write_text(text)
           PY
-          rm -f "$RUNNER_TEMP/NOIR_8_BALL_SOURCE_PATCHED.zip"
           (
             cd "$GAME_DIR"
             zip -qr "$RUNNER_TEMP/NOIR_8_BALL_SOURCE_PATCHED.zip" \
@@ -183,13 +284,14 @@ jobs:
         env:
           GODOT_SILENCE_ROOT_WARNING: '1'
 
-      - name: Upload Android, Windows and source artifacts
+      - name: Upload Android, Windows, source and visual-test artifacts
         uses: actions/upload-artifact@v4
         with:
           name: NOIR-8-BALL-builds
           path: |
             game/build/NOIR_8_BALL-debug.apk
             game/build/NOIR_8_BALL-Windows-x86_64.zip
+            game/build/visual-smoke.png
             game/NOIR_8_BALL_SOURCE.zip
           if-no-files-found: error
           retention-days: 90
