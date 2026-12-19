@@ -23,7 +23,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Reconstruct the complete source archive
+      - name: Reconstruct and patch the source project
         shell: bash
         run: |
           set -euo pipefail
@@ -35,7 +35,35 @@ jobs:
           unzip -tq "$RUNNER_TEMP/NOIR_8_BALL_SOURCE.zip"
           unzip -q "$RUNNER_TEMP/NOIR_8_BALL_SOURCE.zip" -d "$GAME_DIR"
           test -f "$GAME_DIR/project.godot"
-          cp "$RUNNER_TEMP/NOIR_8_BALL_SOURCE.zip" "$GAME_DIR/NOIR_8_BALL_SOURCE.zip"
+          python3 - <<'PY'
+          from pathlib import Path
+
+          project = Path("game/project.godot")
+          text = project.read_text()
+          setting = "textures/vram_compression/import_etc2_astc=true"
+          if setting not in text:
+              marker = "[rendering]\n"
+              if marker not in text:
+                  raise SystemExit("Missing [rendering] section in project.godot")
+              text = text.replace(marker, marker + setting + "\n", 1)
+              project.write_text(text)
+
+          tests = Path("game/tests/test_game.gd")
+          test_text = tests.read_text()
+          faulty = "rules.groups = [1, 2]"
+          replacements = test_text.count(faulty)
+          if replacements != 3:
+              raise SystemExit(f"Expected 3 typed-array assignments to fix, found {replacements}")
+          tests.write_text(test_text.replace(faulty, "rules.groups.assign([1, 2])"))
+
+          readme = Path("game/README.md")
+          readme_text = readme.read_text()
+          readme_text = readme_text.replace(
+              ".github/workflows/build.yml # validation + Android + Windows CI\n",
+              ""
+          )
+          readme.write_text(readme_text)
+          PY
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -71,6 +99,8 @@ jobs:
           fi
           mkdir -p "$HOME/.config/godot"
           cat > "$HOME/.config/godot/editor_settings-4.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+
           [resource]
           export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
           export/android/java_sdk_path = "$JAVA_HOME"
@@ -78,25 +108,74 @@ jobs:
           godot --version
 
       - name: Import project and parse scripts
-        run: godot --headless --editor --path "$GAME_DIR" --quit
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path "$GAME_DIR" --quit 2>&1 | tee "$RUNNER_TEMP/godot-import.log"
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed loading resource" "$RUNNER_TEMP/godot-import.log"; then
+            exit 1
+          fi
         env:
           GODOT_SILENCE_ROOT_WARNING: '1'
 
       - name: Run deterministic gameplay smoke tests
-        run: godot --headless --path "$GAME_DIR" --script res://tests/test_game.gd
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path "$GAME_DIR" --script res://tests/test_game.gd 2>&1 | tee "$RUNNER_TEMP/godot-tests.log"
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" "$RUNNER_TEMP/godot-tests.log"; then
+            exit 1
+          fi
+          grep -q "NOIR QA: all rule and physics smoke tests passed" "$RUNNER_TEMP/godot-tests.log"
         env:
           GODOT_SILENCE_ROOT_WARNING: '1'
 
-      - name: Export Android debug APK
+      - name: Record QA results and package editable source
+        shell: bash
         run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("game/QA_REPORT.md")
+          text = p.read_text()
+          text = text.replace("Status at source creation", "Automated CI result")
+          text = text.replace("Pending CI run", "Passed on GitHub Actions")
+          text += (
+              "\n\n## Verified automated run\n\n"
+              f"- Commit: {__import__('os').environ.get('GITHUB_SHA', 'unknown')}\n"
+              f"- Workflow: {__import__('os').environ.get('GITHUB_SERVER_URL', 'https://github.com')}/"
+              f"{__import__('os').environ.get('GITHUB_REPOSITORY', 'repository')}/actions/runs/"
+              f"{__import__('os').environ.get('GITHUB_RUN_ID', 'unknown')}\n"
+              "- Godot project import and script parsing: passed.\n"
+              "- Rule/physics/AI smoke tests: passed.\n"
+              "- Manual phone/PC playtesting: still required.\n"
+          )
+          p.write_text(text)
+          PY
+          rm -f "$RUNNER_TEMP/NOIR_8_BALL_SOURCE_PATCHED.zip"
+          (
+            cd "$GAME_DIR"
+            zip -qr "$RUNNER_TEMP/NOIR_8_BALL_SOURCE_PATCHED.zip" \
+              project.godot scenes scripts tests export_presets.cfg icon.svg \
+              README.md QA_REPORT.md LICENSE .gitignore
+          )
+          cp "$RUNNER_TEMP/NOIR_8_BALL_SOURCE_PATCHED.zip" "$GAME_DIR/NOIR_8_BALL_SOURCE.zip"
+
+      - name: Export Android debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
           mkdir -p "$GAME_DIR/build"
-          godot --headless --path "$GAME_DIR" --export-debug "Android" "$GAME_DIR/build/NOIR_8_BALL-debug.apk"
+          godot --headless --path "$GAME_DIR" --export-debug "Android" "$GAME_DIR/build/NOIR_8_BALL-debug.apk" 2>&1 | tee "$RUNNER_TEMP/android-export.log"
           test -s "$GAME_DIR/build/NOIR_8_BALL-debug.apk"
+          file "$GAME_DIR/build/NOIR_8_BALL-debug.apk"
         env:
           GODOT_SILENCE_ROOT_WARNING: '1'
 
       - name: Export Windows x86_64 build
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p "$GAME_DIR/build/windows"
           godot --headless --path "$GAME_DIR" --export-release "Windows Desktop" "$GAME_DIR/build/windows/NOIR_8_BALL.exe"
           test -s "$GAME_DIR/build/windows/NOIR_8_BALL.exe"
