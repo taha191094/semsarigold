@@ -773,8 +773,7 @@ jobs:
           v = visual.read_text().replace('res://scenes/main.tscn', 'res://scenes/premium_main.tscn')
           visual.write_text(v)
           PY
-          godot --headless --editor --path "$GAME_DIR" --quit 2>&1 | tee "$RUNNER_TEMP/premium-import.log"
-          if grep -E "SCRIPT ERROR:|Parse Error:|Failed loading resource" "$RUNNER_TEMP/premium-import.log"; then exit 1; fi
+          echo "Premium main scene configured; Godot import validation runs after the engine is installed."
           grep -q 'run/main_scene="res://scenes/premium_main.tscn"' "$GAME_DIR/project.godot"
 
       - name: Set up Java 17
