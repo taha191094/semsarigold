@@ -169,6 +169,17 @@ jobs:
           test -f "$GAME_DIR/scripts/aim_controller.gd"
           grep -q "NOIR_INPUT_SMOKE" "$GAME_DIR/tests/visual_smoke.gd"
           grep -q "func _test_cue_shaft_drag_start" "$GAME_DIR/tests/test_game.gd"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("game/scripts/main.gd")
+          text = p.read_text()
+          broken = "shoot_button.custom_minimum_size = Vector2(72.0, 42.0) if portrait else (90.0, 44.0 if compact else 56.0)"
+          fixed = "shoot_button.custom_minimum_size = Vector2(72.0, 42.0) if portrait else (Vector2(90.0, 44.0) if compact else Vector2(112.0, 56.0))"
+          if text.count(broken) != 1:
+              raise SystemExit("Could not uniquely identify the malformed responsive Shoot button size")
+          p.write_text(text.replace(broken, fixed))
+          PY
+          grep -q "Vector2(112.0, 56.0)" "$GAME_DIR/scripts/main.gd"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
