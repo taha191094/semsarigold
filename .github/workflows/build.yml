@@ -166,7 +166,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$GAME_DIR/build"
-          godot --headless --path "$GAME_DIR" --export-debug "Android" "$GAME_DIR/build/NOIR_8_BALL-debug.apk" 2>&1 | tee "$RUNNER_TEMP/android-export.log"
+          godot --headless --path "$GAME_DIR" --export-debug "Android" "build/NOIR_8_BALL-debug.apk" 2>&1 | tee "$RUNNER_TEMP/android-export.log"
           test -s "$GAME_DIR/build/NOIR_8_BALL-debug.apk"
           file "$GAME_DIR/build/NOIR_8_BALL-debug.apk"
         env:
@@ -177,7 +177,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$GAME_DIR/build/windows"
-          godot --headless --path "$GAME_DIR" --export-release "Windows Desktop" "$GAME_DIR/build/windows/NOIR_8_BALL.exe"
+          godot --headless --path "$GAME_DIR" --export-release "Windows Desktop" "build/windows/NOIR_8_BALL.exe"
           test -s "$GAME_DIR/build/windows/NOIR_8_BALL.exe"
           cd "$GAME_DIR/build" && zip -qr NOIR_8_BALL-Windows-x86_64.zip windows
         env:
