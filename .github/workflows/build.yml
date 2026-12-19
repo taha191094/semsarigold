@@ -209,6 +209,574 @@ jobs:
           grep -q "get_viewport().get_visible_rect().size" "$GAME_DIR/scripts/main.gd"
           grep -q "distance_to(risk_pocket)" "$GAME_DIR/scripts/ai_player.gd"
 
+      - name: Build the premium 3D game experience
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GAME_DIR/scenes"
+          cat > "$GAME_DIR/scripts/premium_game.gd" <<'GDSCRIPT'
+          extends Node3D
+
+          const TABLE_X := 3.75
+          const TABLE_Z := 2.05
+          const BALL_R := 0.057
+          const SURFACE_Y := 0.58
+          const POCKET_R := 0.135
+          const BALL_COLORS := [
+            Color("#f5d32f"), Color("#2356c8"), Color("#d83232"), Color("#7137a8"),
+            Color("#ed7d24"), Color("#168c50"), Color("#7a2030"), Color("#17191d"),
+            Color("#f5d32f"), Color("#2356c8"), Color("#d83232"), Color("#7137a8"),
+            Color("#ed7d24"), Color("#168c50"), Color("#7a2030")
+          ]
+
+          var balls: Array[Dictionary] = []
+          var cue_ball: Node3D
+          var cue: Node3D
+          var cue_dir := Vector2(-1.0, 0.0)
+          var dragging := false
+          var drag_origin := Vector2.ZERO
+          var shot_power := 0.0
+          var moving := false
+          var current_player := 1
+          var groups := [0, 0]
+          var shot_count := 0
+          var game_started := false
+          var camera: Camera3D
+          var hud: CanvasLayer
+          var status_label: Label
+          var power_fill: ColorRect
+          var menu_layer: Control
+          var aim_label: Label
+          var pocketed: Array[int] = []
+
+          func _ready() -> void:
+            _build_world()
+            _build_table()
+            _build_lighting()
+            _build_balls()
+            _build_cue()
+            _build_ui()
+            _show_menu()
+
+          func _process(delta: float) -> void:
+            if game_started:
+              _simulate(clampf(delta, 0.0, 0.04))
+              _update_cue()
+              _update_hud()
+            if camera:
+              camera.position = camera.position.lerp(Vector3(0.0, 7.25, 6.0), minf(delta * 2.0, 1.0))
+
+          func _build_world() -> void:
+            var world := WorldEnvironment.new()
+            var env := Environment.new()
+            env.background_mode = Environment.BG_COLOR
+            env.background_color = Color("#090d12")
+            env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+            env.ambient_light_color = Color("#b9c7d7")
+            env.ambient_light_energy = 0.42
+            env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+            env.glow_enabled = true
+            env.glow_intensity = 0.22
+            world.environment = env
+            add_child(world)
+            camera = Camera3D.new()
+            camera.position = Vector3(0, 7.25, 6.0)
+            camera.fov = 39.0
+            camera.current = true
+            add_child(camera)
+            camera.look_at(Vector3(0, SURFACE_Y, 0), Vector3.UP)
+            var floor := MeshInstance3D.new()
+            var floor_mesh := PlaneMesh.new()
+            floor_mesh.size = Vector2(30, 30)
+            floor.mesh = floor_mesh
+            floor.position.y = -0.12
+            var floor_mat := StandardMaterial3D.new()
+            floor_mat.albedo_color = Color("#111820")
+            floor_mat.roughness = 0.78
+            floor.material_override = floor_mat
+            add_child(floor)
+
+          func _build_lighting() -> void:
+            var key := DirectionalLight3D.new()
+            key.rotation_degrees = Vector3(-48, -28, 0)
+            key.light_energy = 1.55
+            key.shadow_enabled = true
+            key.directional_shadow_max_distance = 18.0
+            add_child(key)
+            var fill := OmniLight3D.new()
+            fill.position = Vector3(-2.0, 3.0, 1.4)
+            fill.light_color = Color("#8ab7ff")
+            fill.light_energy = 0.65
+            fill.omni_range = 9.0
+            add_child(fill)
+            var rim := OmniLight3D.new()
+            rim.position = Vector3(2.0, 2.4, -1.5)
+            rim.light_color = Color("#f4bd66")
+            rim.light_energy = 0.8
+            rim.omni_range = 8.0
+            add_child(rim)
+
+          func _mat(color: Color, rough := 0.32, metallic := 0.0) -> StandardMaterial3D:
+            var m := StandardMaterial3D.new()
+            m.albedo_color = color
+            m.roughness = rough
+            m.metallic = metallic
+            return m
+
+          func _box(parent: Node3D, size: Vector3, pos: Vector3, material: Material, bevel := false) -> MeshInstance3D:
+            var n := MeshInstance3D.new()
+            var mesh := BoxMesh.new()
+            mesh.size = size
+            n.mesh = mesh
+            n.position = pos
+            n.material_override = material
+            parent.add_child(n)
+            return n
+
+          func _build_table() -> void:
+            var wood := _mat(Color("#422416"), 0.24)
+            var trim := _mat(Color("#bd8a48"), 0.25, 0.45)
+            var felt := _mat(Color("#08734f"), 0.84)
+            var dark := _mat(Color("#080d10"), 0.2)
+            _box(self, Vector3(TABLE_X + 0.62, 0.25, TABLE_Z + 0.62), Vector3(0, SURFACE_Y - 0.19, 0), wood)
+            _box(self, Vector3(TABLE_X + 0.28, 0.045, TABLE_Z + 0.28), Vector3(0, SURFACE_Y - 0.035, 0), trim)
+            _box(self, Vector3(TABLE_X, 0.035, TABLE_Z), Vector3(0, SURFACE_Y, 0), felt)
+            for side in [-1.0, 1.0]:
+              _box(self, Vector3(TABLE_X + 0.34, 0.17, 0.17), Vector3(0, SURFACE_Y + 0.10, side * (TABLE_Z * 0.5 + 0.075)), wood)
+              _box(self, Vector3(0.17, 0.17, TABLE_Z + 0.20), Vector3(side * (TABLE_X * 0.5 + 0.075), SURFACE_Y + 0.10, 0), wood)
+              _box(self, Vector3(TABLE_X - 0.12, 0.035, 0.055), Vector3(0, SURFACE_Y + 0.19, side * (TABLE_Z * 0.5 + 0.075)), trim)
+              _box(self, Vector3(0.055, 0.035, TABLE_Z - 0.12), Vector3(side * (TABLE_X * 0.5 + 0.075), SURFACE_Y + 0.19, 0), trim)
+            for x in [-TABLE_X * 0.5, 0.0, TABLE_X * 0.5]:
+              for z in [-TABLE_Z * 0.5, TABLE_Z * 0.5]:
+                _pocket(Vector3(x, SURFACE_Y + 0.018, z), dark)
+            for x in [-TABLE_X * 0.5, TABLE_X * 0.5]:
+              _pocket(Vector3(x, SURFACE_Y + 0.018, 0), dark)
+            # Diamond sights along both rails.
+            for i in range(1, 8):
+              var x := -TABLE_X * 0.5 + TABLE_X * float(i) / 8.0
+              _sphere(self, 0.018, Vector3(x, SURFACE_Y + 0.205, TABLE_Z * 0.5 + 0.077), trim)
+              _sphere(self, 0.018, Vector3(x, SURFACE_Y + 0.205, -TABLE_Z * 0.5 - 0.077), trim)
+            for x in [-1.25, 1.25]:
+              for z in [-0.55, 0.55]:
+                _box(self, Vector3(0.045, 0.07, 0.045), Vector3(x, SURFACE_Y - 0.33, z), trim)
+
+          func _pocket(pos: Vector3, material: Material) -> void:
+            var n := MeshInstance3D.new()
+            var mesh := CylinderMesh.new()
+            mesh.top_radius = POCKET_R
+            mesh.bottom_radius = POCKET_R * 0.92
+            mesh.height = 0.018
+            n.mesh = mesh
+            n.position = pos
+            n.material_override = material
+            add_child(n)
+
+          func _sphere(parent: Node3D, radius: float, pos: Vector3, material: Material) -> MeshInstance3D:
+            var n := MeshInstance3D.new()
+            var mesh := SphereMesh.new()
+            mesh.radius = radius
+            mesh.height = radius * 2.0
+            mesh.radial_segments = 32
+            mesh.rings = 20
+            n.mesh = mesh
+            n.position = pos
+            n.material_override = material
+            parent.add_child(n)
+            return n
+
+          func _make_ball(number: int, pos: Vector2, is_cue := false) -> Dictionary:
+            var root := Node3D.new()
+            root.position = Vector3(pos.x, SURFACE_Y + BALL_R, pos.y)
+            add_child(root)
+            var color := Color("#f3f2eb") if is_cue else BALL_COLORS[number - 1]
+            var body := _sphere(root, BALL_R, Vector3.ZERO, _mat(color, 0.12, 0.05))
+            if not is_cue:
+              if number > 8:
+                var stripe := _sphere(root, BALL_R * 0.91, Vector3.ZERO, _mat(Color("#f5f0df"), 0.18))
+                stripe.scale = Vector3(1.0, 0.48, 1.0)
+              var badge := Label3D.new()
+              badge.text = str(number)
+              badge.font_size = 34
+              badge.pixel_size = 0.0018
+              badge.position = Vector3(0, 0.002, -BALL_R * 0.98)
+              badge.rotation_degrees.x = -90
+              badge.modulate = Color("#111318")
+              badge.outline_size = 3
+              badge.outline_modulate = Color.WHITE
+              root.add_child(badge)
+            return {"node": root, "vel": Vector2.ZERO, "number": number, "active": true, "cue": is_cue}
+
+          func _build_balls() -> void:
+            balls.clear()
+            cue_ball = _make_ball(0, Vector2(-1.05, 0.0), true).node
+            balls.append({"node": cue_ball, "vel": Vector2.ZERO, "number": 0, "active": true, "cue": true})
+            var rack := [
+              [1, Vector2(0.82, 0.0)],
+              [9, Vector2(0.92, -0.052)], [2, Vector2(0.92, 0.052)],
+              [3, Vector2(1.02, -0.104)], [8, Vector2(1.02, 0.0)], [10, Vector2(1.02, 0.104)],
+              [11, Vector2(1.12, -0.156)], [4, Vector2(1.12, -0.052)], [5, Vector2(1.12, 0.052)], [12, Vector2(1.12, 0.156)],
+              [13, Vector2(1.22, -0.208)], [6, Vector2(1.22, -0.104)], [14, Vector2(1.22, 0.0)], [7, Vector2(1.22, 0.104)], [15, Vector2(1.22, 0.208)]
+            ]
+            for item in rack:
+              balls.append(_make_ball(item[0], item[1]))
+
+          func _build_cue() -> void:
+            cue = Node3D.new()
+            add_child(cue)
+            var shaft := MeshInstance3D.new()
+            var cylinder := CylinderMesh.new()
+            cylinder.top_radius = 0.008
+            cylinder.bottom_radius = 0.018
+            cylinder.height = 1.25
+            shaft.mesh = cylinder
+            shaft.material_override = _mat(Color("#c99b63"), 0.28)
+            shaft.position = Vector3(0, 0, 0.68)
+            cue.add_child(shaft)
+            var grip := MeshInstance3D.new()
+            var grip_mesh := CylinderMesh.new()
+            grip_mesh.top_radius = 0.019
+            grip_mesh.bottom_radius = 0.024
+            grip_mesh.height = 0.27
+            grip.mesh = grip_mesh
+            grip.material_override = _mat(Color("#22272e"), 0.42)
+            grip.position = Vector3(0, 0, 1.32)
+            cue.add_child(grip)
+            var tip := MeshInstance3D.new()
+            var tip_mesh := CylinderMesh.new()
+            tip_mesh.top_radius = 0.008
+            tip_mesh.bottom_radius = 0.008
+            tip_mesh.height = 0.045
+            tip.mesh = tip_mesh
+            tip.material_override = _mat(Color("#5ba5c7"), 0.25)
+            tip.position = Vector3(0, 0, 0.055)
+            cue.add_child(tip)
+
+          func _build_ui() -> void:
+            hud = CanvasLayer.new()
+            add_child(hud)
+            var root := Control.new()
+            root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+            root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+            hud.add_child(root)
+            var top := PanelContainer.new()
+            top.position = Vector2(22, 18)
+            top.size = Vector2(620, 68)
+            top.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.055, 0.065, 0.90), Color("#b58b4b")))
+            root.add_child(top)
+            var top_row := HBoxContainer.new()
+            top_row.add_theme_constant_override("separation", 24)
+            top.add_child(top_row)
+            var brand := Label.new()
+            brand.text = "NOIR  /  EIGHT BALL"
+            brand.add_theme_font_size_override("font_size", 20)
+            brand.add_theme_color_override("font_color", Color("#e9d4a3"))
+            top_row.add_child(brand)
+            status_label = Label.new()
+            status_label.text = "PLAYER 1  •  YOUR TURN"
+            status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+            status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+            status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+            status_label.add_theme_font_size_override("font_size", 15)
+            top_row.add_child(status_label)
+            var bottom := PanelContainer.new()
+            bottom.anchor_left = 0.5
+            bottom.anchor_right = 0.5
+            bottom.anchor_top = 1.0
+            bottom.anchor_bottom = 1.0
+            bottom.offset_left = -300
+            bottom.offset_right = 300
+            bottom.offset_top = -82
+            bottom.offset_bottom = -20
+            bottom.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.04, 0.048, 0.94), Color("#53645d")))
+            root.add_child(bottom)
+            var row := HBoxContainer.new()
+            row.add_theme_constant_override("separation", 18)
+            bottom.add_child(row)
+            aim_label = Label.new()
+            aim_label.text = "DRAG CUE BACK TO SHOOT"
+            aim_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+            aim_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+            aim_label.add_theme_font_size_override("font_size", 14)
+            row.add_child(aim_label)
+            var power_bg := ColorRect.new()
+            power_bg.custom_minimum_size = Vector2(150, 9)
+            power_bg.color = Color("#29363a")
+            row.add_child(power_bg)
+            power_fill = ColorRect.new()
+            power_fill.color = Color("#d9b36a")
+            power_fill.size = Vector2(0, 9)
+            power_bg.add_child(power_fill)
+            menu_layer = Control.new()
+            menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+            menu_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+            hud.add_child(menu_layer)
+
+          func _panel_style(bg: Color, border: Color) -> StyleBoxFlat:
+            var s := StyleBoxFlat.new()
+            s.bg_color = bg
+            s.border_color = border
+            s.set_border_width_all(1)
+            s.set_corner_radius_all(12)
+            s.content_margin_left = 20
+            s.content_margin_right = 20
+            s.content_margin_top = 12
+            s.content_margin_bottom = 12
+            return s
+
+          func _button(text_value: String, callback: Callable, primary := false) -> Button:
+            var b := Button.new()
+            b.text = text_value
+            b.custom_minimum_size = Vector2(270, 54)
+            b.add_theme_font_size_override("font_size", 17)
+            b.add_theme_color_override("font_color", Color("#f4eee1"))
+            var normal := _panel_style(Color("#9b713c") if primary else Color("#18242a"), Color("#d7b16c") if primary else Color("#53635f"))
+            b.add_theme_stylebox_override("normal", normal)
+            var hover := _panel_style(Color("#b1874e") if primary else Color("#26363b"), Color("#f0d49b"))
+            b.add_theme_stylebox_override("hover", hover)
+            b.pressed.connect(callback)
+            return b
+
+          func _show_menu() -> void:
+            for child in menu_layer.get_children():
+              child.queue_free()
+            var shade := ColorRect.new()
+            shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+            shade.color = Color(0.015, 0.025, 0.03, 0.72)
+            menu_layer.add_child(shade)
+            var center := CenterContainer.new()
+            center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+            menu_layer.add_child(center)
+            var card := PanelContainer.new()
+            card.custom_minimum_size = Vector2(390, 440)
+            card.add_theme_stylebox_override("panel", _panel_style(Color("#0d171c"), Color("#b58b4b")))
+            center.add_child(card)
+            var col := VBoxContainer.new()
+            col.alignment = BoxContainer.ALIGNMENT_CENTER
+            col.add_theme_constant_override("separation", 16)
+            card.add_child(col)
+            var title := Label.new()
+            title.text = "NOIR"
+            title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+            title.add_theme_font_size_override("font_size", 48)
+            title.add_theme_color_override("font_color", Color("#e8c889"))
+            col.add_child(title)
+            var sub := Label.new()
+            sub.text = "THE ART OF THE PERFECT SHOT"
+            sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+            sub.add_theme_font_size_override("font_size", 12)
+            sub.add_theme_color_override("font_color", Color("#9aa9a6"))
+            col.add_child(sub)
+            var spacer := Control.new()
+            spacer.custom_minimum_size.y = 12
+            col.add_child(spacer)
+            col.add_child(_button("PLAY  •  LOCAL TWO PLAYER", _start_local, true))
+            col.add_child(_button("PLAY VS COMPUTER", _start_ai))
+            col.add_child(_button("PRACTICE TABLE", _start_practice))
+            var footer := Label.new()
+            footer.text = "8 BALL  /  PREMIUM TABLE EDITION"
+            footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+            footer.add_theme_color_override("font_color", Color("#71817d"))
+            footer.add_theme_font_size_override("font_size", 11)
+            col.add_child(footer)
+
+          func _start_local() -> void:
+            current_player = 1
+            _start_match("LOCAL  •  TWO PLAYERS")
+
+          func _start_ai() -> void:
+            current_player = 1
+            _start_match("PLAYER 1  VS  NOIR AI")
+
+          func _start_practice() -> void:
+            current_player = 1
+            _start_match("PRACTICE  •  FREE PLAY")
+
+          func _start_match(label_text: String) -> void:
+            game_started = true
+            shot_count = 0
+            groups = [0, 0]
+            for child in menu_layer.get_children():
+              child.queue_free()
+            status_label.text = label_text
+            _update_cue()
+
+          func _update_cue() -> void:
+            if cue_ball == null or cue == null or not is_instance_valid(cue_ball):
+              return
+            var p := Vector2(cue_ball.position.x, cue_ball.position.z)
+            var back := p - cue_dir * (0.22 + shot_power * 0.48)
+            cue.position = Vector3(back.x, SURFACE_Y + BALL_R + 0.035, back.y)
+            cue.rotation.y = atan2(cue_dir.x, cue_dir.y)
+            cue.visible = not moving
+
+          func _unhandled_input(event: InputEvent) -> void:
+            if not game_started or moving:
+              return
+            if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+              if event.pressed:
+                _begin_drag(event.position)
+              elif dragging:
+                _release_shot()
+            elif event is InputEventMouseMotion and dragging:
+              _drag_to(event.position)
+            elif event is InputEventScreenTouch:
+              if event.pressed:
+                _begin_drag(event.position)
+              elif dragging:
+                _release_shot()
+            elif event is InputEventScreenDrag and dragging:
+              _drag_to(event.position)
+            elif event is InputEventKey and event.pressed:
+              if event.keycode == KEY_LEFT:
+                cue_dir = cue_dir.rotated(-0.025)
+              elif event.keycode == KEY_RIGHT:
+                cue_dir = cue_dir.rotated(0.025)
+              elif event.keycode == KEY_ESCAPE:
+                game_started = false
+                _show_menu()
+
+          func _screen_to_table(screen: Vector2) -> Vector2:
+            var origin := camera.project_ray_origin(screen)
+            var direction := camera.project_ray_normal(screen)
+            var plane := Plane(Vector3.UP, SURFACE_Y + BALL_R)
+            var hit = plane.intersects_ray(origin, direction)
+            if hit == null:
+              return Vector2.ZERO
+            return Vector2(hit.x, hit.z)
+
+          func _begin_drag(screen: Vector2) -> void:
+            var point := _screen_to_table(screen)
+            var cue_pos := Vector2(cue_ball.position.x, cue_ball.position.z)
+            var shaft := cue_pos - cue_dir * 0.62
+            if point.distance_to(cue_pos) < 0.24 or point.distance_to(shaft) < 0.24:
+              dragging = true
+              drag_origin = point
+              shot_power = 0.0
+
+          func _drag_to(screen: Vector2) -> void:
+            var point := _screen_to_table(screen)
+            var cue_pos := Vector2(cue_ball.position.x, cue_ball.position.z)
+            var pull := cue_pos - point
+            if pull.length() > 0.04:
+              cue_dir = pull.normalized()
+              shot_power = clampf(pull.length() / 0.72, 0.0, 1.0)
+            _update_cue()
+            power_fill.size.x = 150.0 * shot_power
+
+          func _release_shot() -> void:
+            dragging = false
+            if shot_power > 0.035:
+              var cue_entry := _ball_entry(cue_ball)
+              cue_entry.vel = cue_dir * (0.75 + shot_power * 5.2)
+              shot_count += 1
+              moving = true
+            shot_power = 0.0
+            power_fill.size.x = 0.0
+
+          func _ball_entry(node: Node3D) -> Dictionary:
+            for i in range(balls.size()):
+              if balls[i].node == node:
+                return balls[i]
+            return {}
+
+          func _simulate(delta: float) -> void:
+            if not moving:
+              return
+            var active_count := 0
+            for i in range(balls.size()):
+              if not balls[i].active:
+                continue
+              var p := Vector2(balls[i].node.position.x, balls[i].node.position.z)
+              var v: Vector2 = balls[i].vel
+              p += v * delta
+              v *= pow(0.986, delta * 60.0)
+              if v.length() < 0.018:
+                v = Vector2.ZERO
+              var limit_x := TABLE_X * 0.5 - BALL_R
+              var limit_z := TABLE_Z * 0.5 - BALL_R
+              if absf(p.x) > limit_x and absf(p.y) < TABLE_Z * 0.5 - 0.20:
+                p.x = signf(p.x) * limit_x
+                v.x = -v.x * 0.91
+              if absf(p.y) > limit_z and absf(p.x) < TABLE_X * 0.5 - 0.20:
+                p.y = signf(p.y) * limit_z
+                v.y = -v.y * 0.91
+              balls[i].node.position = Vector3(p.x, SURFACE_Y + BALL_R, p.y)
+              balls[i].vel = v
+              if v.length() > 0.0:
+                active_count += 1
+            for i in range(balls.size()):
+              if not balls[i].active:
+                continue
+              for j in range(i + 1, balls.size()):
+                if not balls[j].active:
+                  continue
+                var a := Vector2(balls[i].node.position.x, balls[i].node.position.z)
+                var b := Vector2(balls[j].node.position.x, balls[j].node.position.z)
+                var diff := b - a
+                var dist := diff.length()
+                if dist > 0.0 and dist < BALL_R * 2.0:
+                  var normal := diff / dist
+                  var overlap := BALL_R * 2.0 - dist
+                  balls[i].node.position.x -= normal.x * overlap * 0.5
+                  balls[i].node.position.z -= normal.y * overlap * 0.5
+                  balls[j].node.position.x += normal.x * overlap * 0.5
+                  balls[j].node.position.z += normal.y * overlap * 0.5
+                  var rel: Vector2 = balls[i].vel - balls[j].vel
+                  var impulse := rel.dot(normal)
+                  if impulse > 0.0:
+                    balls[i].vel -= normal * impulse * 0.96
+                    balls[j].vel += normal * impulse * 0.96
+            for i in range(1, balls.size()):
+              if not balls[i].active:
+                continue
+              var bp := Vector2(balls[i].node.position.x, balls[i].node.position.z)
+              if absf(bp.x) > TABLE_X * 0.5 - 0.12 and absf(bp.y) > TABLE_Z * 0.5 - 0.12 or absf(bp.x) < 0.08 and absf(bp.y) > TABLE_Z * 0.5 - 0.12:
+                balls[i].active = false
+                balls[i].node.visible = false
+                pocketed.append(balls[i].number)
+            if active_count == 0:
+              moving = false
+              current_player = 3 - current_player
+              status_label.text = "PLAYER %d  •  YOUR TURN" % current_player
+              _update_cue()
+
+          func _update_hud() -> void:
+            if dragging:
+              aim_label.text = "SHOT POWER  %d%%" % int(shot_power * 100.0)
+            elif moving:
+              aim_label.text = "BALLS IN MOTION..."
+            else:
+              aim_label.text = "DRAG THE CUE BACK  •  RELEASE TO SHOOT"
+
+          func _notification(what: int) -> void:
+            if what == NOTIFICATION_WM_SIZE_CHANGED and camera:
+              camera.fov = 39.0
+          GDSCRIPT
+          cat > "$GAME_DIR/scenes/premium_main.tscn" <<'SCENE'
+          [gd_scene load_steps=2 format=3]
+
+          [ext_resource type="Script" path="res://scripts/premium_game.gd" id="1"]
+
+          [node name="NOIRPremium" type="Node3D"]
+          script = ExtResource("1")
+          SCENE
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("game/project.godot")
+          s = p.read_text()
+          import re
+          s = re.sub(r'run/main_scene="[^"]+"', 'run/main_scene="res://scenes/premium_main.tscn"', s, count=1)
+          if 'run/main_scene="res://scenes/premium_main.tscn"' not in s:
+              raise SystemExit("Could not set premium main scene")
+          p.write_text(s)
+          visual = Path("game/tests/visual_smoke.gd")
+          v = visual.read_text().replace('res://scenes/main.tscn', 'res://scenes/premium_main.tscn')
+          visual.write_text(v)
+          PY
+          godot --headless --editor --path "$GAME_DIR" --quit 2>&1 | tee "$RUNNER_TEMP/premium-import.log"
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed loading resource" "$RUNNER_TEMP/premium-import.log"; then exit 1; fi
+          grep -q 'run/main_scene="res://scenes/premium_main.tscn"' "$GAME_DIR/project.godot"
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
