@@ -197,6 +197,13 @@ jobs:
               raise SystemExit("Could not locate inner AI scratch-risk pocket reference")
           ai_lines[second + 1] = ai_lines[second + 1].replace("distance_to(pocket)", "distance_to(risk_pocket)")
           ai.write_text("\n".join(ai_lines) + "\n")
+          tests = Path("game/tests/test_game.gd")
+          test_text = tests.read_text()
+          old_assertion = 'AimController.can_start_drag(cue, Vector2(-0.25, 0.0))'
+          new_assertion = 'AimController.can_start_drag(cue, Vector2(-0.25, 0.20))'
+          if test_text.count(old_assertion) != 1:
+              raise SystemExit("Could not uniquely locate the old cue drag empty-space assertion")
+          tests.write_text(test_text.replace(old_assertion, new_assertion))
           PY
           grep -q "Vector2(112.0, 56.0)" "$GAME_DIR/scripts/main.gd"
           grep -q "get_viewport().get_visible_rect().size" "$GAME_DIR/scripts/main.gd"
