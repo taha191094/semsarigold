@@ -178,8 +178,29 @@ jobs:
           if text.count(broken) != 1:
               raise SystemExit("Could not uniquely identify the malformed responsive Shoot button size")
           p.write_text(text.replace(broken, fixed))
+
+          main = Path("game/scripts/main.gd")
+          main_text = main.read_text()
+          viewport_call = "get_viewport_rect().size"
+          if main_text.count(viewport_call) != 2:
+              raise SystemExit("Expected two invalid viewport-size calls to fix")
+          main.write_text(main_text.replace(viewport_call, "get_viewport().get_visible_rect().size"))
+
+          ai = Path("game/scripts/ai_player.gd")
+          ai_lines = ai.read_text().splitlines()
+          loop_indices = [i for i, line in enumerate(ai_lines) if line.strip() == "for pocket: Vector2 in POCKETS:"]
+          if len(loop_indices) != 2:
+              raise SystemExit(f"Expected two pocket loops in AI planner; found {len(loop_indices)}")
+          second = loop_indices[1]
+          ai_lines[second] = ai_lines[second].replace("pocket", "risk_pocket")
+          if second + 1 >= len(ai_lines) or "distance_to(pocket)" not in ai_lines[second + 1]:
+              raise SystemExit("Could not locate inner AI scratch-risk pocket reference")
+          ai_lines[second + 1] = ai_lines[second + 1].replace("distance_to(pocket)", "distance_to(risk_pocket)")
+          ai.write_text("\n".join(ai_lines) + "\n")
           PY
           grep -q "Vector2(112.0, 56.0)" "$GAME_DIR/scripts/main.gd"
+          grep -q "get_viewport().get_visible_rect().size" "$GAME_DIR/scripts/main.gd"
+          grep -q "distance_to(risk_pocket)" "$GAME_DIR/scripts/ai_player.gd"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
