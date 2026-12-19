@@ -388,7 +388,7 @@ jobs:
             var root := Node3D.new()
             root.position = Vector3(pos.x, SURFACE_Y + BALL_R, pos.y)
             add_child(root)
-            var color := Color("#f3f2eb") if is_cue else BALL_COLORS[number - 1]
+            var color: Color = Color("#f3f2eb") if is_cue else BALL_COLORS[number - 1]
             var body := _sphere(root, BALL_R, Vector3.ZERO, _mat(color, 0.12, 0.05))
             if not is_cue:
               if number > 8:
