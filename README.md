@@ -24,3 +24,5 @@ Open the **Actions** tab and select the latest successful **Build NOIR 8 BALL** 
 The workflow reconstructs the source ZIP, imports/parses the project, runs the headless gameplay smoke suite, then exports Android and Windows builds. Read the included project README and QA_REPORT for controls, architecture, build steps and unverified manual acceptance checks.
 
 The Android output is a debug/sideload APK, not a Play Store-signed release. Install it on a real Android device and complete the manual checklist before calling the game hardware-certified.
+
+The CI workflow uses the Android SDK preinstalled on GitHub-hosted runners and installs the required platform/build-tools packages directly.
