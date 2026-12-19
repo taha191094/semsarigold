@@ -151,7 +151,7 @@ jobs:
           GDSCRIPT
 
           # Apply the versioned gameplay overhaul after reconstructing the known-good Godot baseline.
-          cat .github/patch_parts/part-*.b64 | tr -d '\\r\\n[:space:]' > "$RUNNER_TEMP/noir-overhaul.patch.b64"
+          cat .github/patch_parts/part-*.b64 | tr -d '\r\n[:space:]' > "$RUNNER_TEMP/noir-overhaul.patch.b64"
           test "$(wc -c < "$RUNNER_TEMP/noir-overhaul.patch.b64")" -eq 29556
           base64 --decode "$RUNNER_TEMP/noir-overhaul.patch.b64" > "$RUNNER_TEMP/noir-overhaul.patch.gz"
           gzip -t "$RUNNER_TEMP/noir-overhaul.patch.gz"
